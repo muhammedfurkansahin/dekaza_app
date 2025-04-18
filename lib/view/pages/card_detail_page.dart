@@ -7,6 +7,7 @@ import 'package:dekaza_app/controller/database/database_provider.dart';
 import 'package:dekaza_app/view/pages/add_transaction_page.dart';
 import 'package:dekaza_app/controller/database/card_database.dart' as card_db;
 import 'package:intl/intl.dart';
+import 'package:responsive_sizer/responsive_sizer.dart';
 
 class CardDetailPage extends StatefulWidget {
   final int cardId;
@@ -76,28 +77,26 @@ class _CardDetailPageState extends State<CardDetailPage> with SingleTickerProvid
                 );
               },
             ),
+            Builder(
+              builder: (context) {
+                return IconButton(
+                  onPressed: () {
+                    if (_tabController.index == 1) {
+                      Navigator.push(context, MaterialPageRoute(builder: (context) => AddTransactionPage(cardId: widget.cardId))).then((_) {
+                        if (context.mounted) {
+                          context.read<TransactionCubit>().loadTransactions(widget.cardId);
+                          context.read<CardCubit>().loadCards();
+                        }
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.add),
+                );
+              },
+            ),
           ],
         ),
         body: TabBarView(controller: _tabController, children: [_buildCardInfo(), _buildTransactionHistory()]),
-        floatingActionButton: Builder(
-          builder: (context) {
-            return FloatingActionButton(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-              onPressed: () {
-                if (_tabController.index == 1) {
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => AddTransactionPage(cardId: widget.cardId))).then((_) {
-                    if (context.mounted) {
-                      context.read<TransactionCubit>().loadTransactions(widget.cardId);
-                      context.read<CardCubit>().loadCards();
-                    }
-                  });
-                }
-              },
-              child: const Icon(Icons.add),
-            );
-          },
-        ),
       ),
     );
   }
@@ -115,17 +114,19 @@ class _CardDetailPageState extends State<CardDetailPage> with SingleTickerProvid
         }
 
         final cards = snapshot.data ?? [];
-        final card = cards.firstWhere((c) => c.id == widget.cardId, orElse: () => null);
+        final filteredCards = cards.where((c) => c.id == widget.cardId).toList();
 
-        if (card == null) {
+        if (filteredCards.isEmpty) {
           return const Center(child: Text('Kart bulunamadı'));
         }
+
+        final card = filteredCards.first;
 
         // Veritabanından kart rengini al
         final cardColor = card_db.intToColor(card.cardColor);
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
+          padding: EdgeInsets.all(3.w), // Responsive padding
           child: Column(
             children: [
               CreditCardWidget(
@@ -143,20 +144,20 @@ class _CardDetailPageState extends State<CardDetailPage> with SingleTickerProvid
                 labelExpiredDate: 'SKT',
                 bankName: '${card.balance.toStringAsFixed(2)} ₺',
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: 3.h), // Responsive height
               Card(
                 elevation: 2,
                 child: Padding(
-                  padding: const EdgeInsets.all(16.0),
+                  padding: EdgeInsets.all(4.w), // Responsive padding
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('Kart Bilgileri', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          Text('Kart Bilgileri', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)), // Responsive font size
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: EdgeInsets.symmetric(horizontal: 2.w, vertical: 1.h),
                             decoration: BoxDecoration(
                               color: cardColor.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(8),
@@ -166,6 +167,7 @@ class _CardDetailPageState extends State<CardDetailPage> with SingleTickerProvid
                               style: TextStyle(
                                 color: cardColor,
                                 fontWeight: FontWeight.bold,
+                                fontSize: 16.sp, // Responsive font size
                               ),
                             ),
                           ),
@@ -190,10 +192,13 @@ class _CardDetailPageState extends State<CardDetailPage> with SingleTickerProvid
 
   Widget _buildInfoRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: EdgeInsets.symmetric(vertical: 1.h), // Responsive padding
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [Text(label, style: const TextStyle(color: Colors.grey)), Text(value, style: const TextStyle(fontWeight: FontWeight.bold))],
+        children: [
+          Text(label, style: TextStyle(color: Colors.grey, fontSize: 14.sp)), // Responsive font size
+          Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.sp)), // Responsive font size
+        ],
       ),
     );
   }

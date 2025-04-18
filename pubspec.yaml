@@ -96,6 +96,7 @@ dependencies:
   sqlite3_flutter_libs: ^0.5.18
   path_provider: ^2.1.1
   path: ^1.8.3
+  carousel_slider: ^5.0.0
 
 dev_dependencies:
   flutter_test:

@@ -15,26 +15,30 @@ class CardsPage extends StatelessWidget {
     return BlocProvider(
       create: (context) => CardCubit(database: DatabaseProvider().database)..loadCards(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Kartlarım'), backgroundColor: Colors.red, foregroundColor: Colors.white),
-        body: const _CardsPageContent(),
-        floatingActionButton: Builder(
-          builder: (context) {
-            return FloatingActionButton(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-              onPressed: () async {
-                final result = await Navigator.push(context, MaterialPageRoute(builder: (context) => const AddCardPage()));
+        appBar: AppBar(
+          title: const Text('Kartlarım'),
+          backgroundColor: Colors.red,
+          foregroundColor: Colors.white,
+          actions: [
+            Builder(
+              builder: (context) {
+                return IconButton(
+                  onPressed: () async {
+                    final result = await Navigator.push(context, MaterialPageRoute(builder: (context) => const AddCardPage()));
 
-                if (result == true) {
-                  if (context.mounted) {
-                    context.read<CardCubit>().loadCards();
-                  }
-                }
+                    if (result == true) {
+                      if (context.mounted) {
+                        context.read<CardCubit>().loadCards();
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.add),
+                );
               },
-              child: const Icon(Icons.add),
-            );
-          },
+            ),
+          ],
         ),
+        body: const _CardsPageContent(),
       ),
     );
   }
@@ -71,6 +75,8 @@ class _CardsPageContent extends StatelessWidget {
                     });
                   },
                   child: CreditCardWidget(
+                    enableFloatingCard: true,
+                    cardType: CardType.mastercard,
                     cardNumber: card.cardNumber,
                     expiryDate: card.expiryDate,
                     cardHolderName: card.cardName,

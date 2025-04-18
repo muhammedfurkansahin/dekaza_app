@@ -44,13 +44,18 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) => m.createAll(),
         onUpgrade: (Migrator m, int from, int to) async {
-          // Migration işlemleri
+          if (from < 2) {
+            // Veritabanını tamamen yeniden oluştur
+            await m.deleteTable('cards');
+            await m.deleteTable('transactions');
+            await m.createAll();
+          }
         },
       );
 
