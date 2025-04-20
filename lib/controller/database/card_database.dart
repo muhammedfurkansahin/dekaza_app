@@ -8,6 +8,51 @@ import 'package:flutter/material.dart' hide Table;
 
 part 'card_database.g.dart';
 
+// Kategori enumu
+enum TransactionCategory { genel, gida, saglik, ulasim, alisveris, fatura, egitim, eglence, diger }
+
+// Kategori adlarını Türkçe olarak almak için yardımcı fonksiyon
+String getCategoryName(TransactionCategory category) {
+  switch (category) {
+    case TransactionCategory.genel:
+      return 'Genel';
+    case TransactionCategory.gida:
+      return 'Gıda';
+    case TransactionCategory.saglik:
+      return 'Sağlık';
+    case TransactionCategory.ulasim:
+      return 'Ulaşım';
+    case TransactionCategory.alisveris:
+      return 'Alışveriş';
+    case TransactionCategory.fatura:
+      return 'Fatura';
+    case TransactionCategory.egitim:
+      return 'Eğitim';
+    case TransactionCategory.eglence:
+      return 'Eğlence';
+    case TransactionCategory.diger:
+      return 'Diğer';
+  }
+}
+
+// Kategori enumu için veritabanı konvertörü
+class CategoryConverter extends TypeConverter<TransactionCategory, String> {
+  const CategoryConverter();
+
+  @override
+  TransactionCategory fromSql(String fromDb) {
+    return TransactionCategory.values.firstWhere(
+      (e) => e.toString() == 'TransactionCategory.$fromDb',
+      orElse: () => TransactionCategory.genel,
+    );
+  }
+
+  @override
+  String toSql(TransactionCategory value) {
+    return value.toString().split('.').last;
+  }
+}
+
 // Renk veritabanında saklamak için yardımcı fonksiyonlar
 int colorToInt(Color color) {
   return color.value;
@@ -36,6 +81,7 @@ class Transactions extends Table {
   RealColumn get amount => real()();
   TextColumn get description => text()();
   BoolColumn get isIncome => boolean().withDefault(const Constant(false))();
+  TextColumn get category => text().withDefault(const Constant('genel'))();
   DateTimeColumn get transactionDate => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -44,18 +90,16 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) => m.createAll(),
         onUpgrade: (Migrator m, int from, int to) async {
-          if (from < 2) {
-            // Veritabanını tamamen yeniden oluştur
-            await m.deleteTable('cards');
-            await m.deleteTable('transactions');
-            await m.createAll();
-          }
+          // Veritabanını tamamen yeniden oluştur
+          await m.deleteTable('cards');
+          await m.deleteTable('transactions');
+          await m.createAll();
         },
       );
 
@@ -93,6 +137,36 @@ class AppDatabase extends _$AppDatabase {
     } catch (e) {
       debugPrint('Kart eklenirken hata: $e');
       throw Exception('Kart eklenirken hata oluştu: $e');
+    }
+  }
+
+  // Kart ekleyip başlangıç bakiyesi için işlem oluşturan fonksiyon
+  Future<int> insertCardWithInitialBalance(CardsCompanion card) async {
+    try {
+      return await transaction(() async {
+        // Önce kartı ekle
+        final cardId = await into(cards).insert(card);
+
+        // Eğer başlangıç bakiyesi 0'dan büyükse, bir gelir işlemi ekle
+        final initialBalance = card.balance.value;
+        if (initialBalance > 0) {
+          final transaction = TransactionsCompanion(
+            cardId: Value(cardId),
+            amount: Value(initialBalance),
+            description: const Value('Başlangıç Bakiyesi'),
+            isIncome: const Value(true),
+            category: const Value('genel'), // Başlangıç bakiyesi için genel kategorisi kullan
+            transactionDate: Value(DateTime.now()),
+          );
+
+          await into(transactions).insert(transaction);
+        }
+
+        return cardId;
+      });
+    } catch (e) {
+      debugPrint('Kart ve bakiye eklenirken hata: $e');
+      throw Exception('Kart ve bakiye eklenirken hata oluştu: $e');
     }
   }
 

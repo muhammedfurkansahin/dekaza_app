@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dekaza_app/controller/cubit/transaction/transaction_cubit.dart';
 import 'package:dekaza_app/controller/database/database_provider.dart';
+import 'package:dekaza_app/controller/database/card_database.dart';
 import 'package:intl/intl.dart';
 
 class AddTransactionPage extends StatefulWidget {
@@ -22,6 +23,20 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
 
   bool isIncome = false;
   DateTime selectedDate = DateTime.now();
+  String selectedCategory = 'genel';
+
+  // Kategori bilgileri
+  final List<Map<String, dynamic>> categories = [
+    {'id': 'genel', 'name': 'Genel', 'icon': Icons.category},
+    {'id': 'gida', 'name': 'Gıda', 'icon': Icons.restaurant},
+    {'id': 'saglik', 'name': 'Sağlık', 'icon': Icons.medical_services},
+    {'id': 'ulasim', 'name': 'Ulaşım', 'icon': Icons.directions_bus},
+    {'id': 'alisveris', 'name': 'Alışveriş', 'icon': Icons.shopping_cart},
+    {'id': 'fatura', 'name': 'Fatura', 'icon': Icons.receipt},
+    {'id': 'egitim', 'name': 'Eğitim', 'icon': Icons.school},
+    {'id': 'eglence', 'name': 'Eğlence', 'icon': Icons.movie},
+    {'id': 'diger', 'name': 'Diğer', 'icon': Icons.more_horiz},
+  ];
 
   @override
   void initState() {
@@ -158,6 +173,68 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
 
                       const SizedBox(height: 16),
 
+                      // Kategori seçimi
+                      const Text('Kategori', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      const SizedBox(height: 8),
+                      Container(
+                        height: 120,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.grey.shade300),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: GridView.builder(
+                          padding: const EdgeInsets.all(8),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 5,
+                            childAspectRatio: 1,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
+                          ),
+                          itemCount: categories.length,
+                          itemBuilder: (context, index) {
+                            final category = categories[index];
+                            final isSelected = selectedCategory == category['id'];
+
+                            return GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  selectedCategory = category['id'];
+                                });
+                              },
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: isSelected ? (isIncome ? Colors.green : Colors.red) : Colors.grey.shade200,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      category['icon'],
+                                      color: isSelected ? Colors.white : Colors.grey.shade700,
+                                      size: 24,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    category['name'],
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: isSelected ? (isIncome ? Colors.green : Colors.red) : Colors.black,
+                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+
+                      const SizedBox(height: 16),
+
                       // Tarih ve Saat
                       TextFormField(
                         controller: dateTimeController,
@@ -179,7 +256,9 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
                               final amount = double.parse(amountController.text);
                               final description = descriptionController.text;
 
-                              context.read<TransactionCubit>().addTransaction(cardId: widget.cardId, amount: amount, description: description, isIncome: isIncome, transactionDate: selectedDate);
+                              context
+                                  .read<TransactionCubit>()
+                                  .addTransaction(cardId: widget.cardId, amount: amount, description: description, isIncome: isIncome, category: selectedCategory, transactionDate: selectedDate);
 
                               Navigator.pop(context);
                             }

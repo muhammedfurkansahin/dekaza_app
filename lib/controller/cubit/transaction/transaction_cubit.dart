@@ -29,6 +29,7 @@ class TransactionCubit extends Cubit<TransactionState> {
     required double amount,
     required String description,
     required bool isIncome,
+    String category = 'genel',
     DateTime? transactionDate,
   }) async {
     try {
@@ -39,6 +40,7 @@ class TransactionCubit extends Cubit<TransactionState> {
         amount: drift.Value(amount),
         description: drift.Value(description),
         isIncome: drift.Value(isIncome),
+        category: drift.Value(category),
         transactionDate: transactionDate != null ? drift.Value(transactionDate) : drift.Value(DateTime.now()),
       );
 
@@ -59,6 +61,7 @@ class TransactionCubit extends Cubit<TransactionState> {
     required double amount,
     required String description,
     required bool isIncome,
+    String category = 'genel',
     required DateTime transactionDate,
     required double previousAmount,
     required bool previousIsIncome,
@@ -66,25 +69,28 @@ class TransactionCubit extends Cubit<TransactionState> {
     try {
       emit(TransactionLoading());
 
-      // Güncellenmiş işlem için Companion nesnesi oluştur
-      final updatedTransactionCompanion = TransactionsCompanion(
-        id: drift.Value(id),
-        cardId: drift.Value(cardId),
-        amount: drift.Value(amount),
-        description: drift.Value(description),
-        isIncome: drift.Value(isIncome),
-        transactionDate: drift.Value(transactionDate),
+      // Önceki işlemi geri al (kart bakiyesini düzelt)
+      if (previousIsIncome) {
+        await database.updateCardBalance(cardId, previousAmount, false);
+      } else {
+        await database.updateCardBalance(cardId, previousAmount, true);
+      }
+
+      // Yeni işlemi uygula
+      final transaction = Transaction(
+        id: id,
+        cardId: cardId,
+        amount: amount,
+        description: description,
+        isIncome: isIncome,
+        category: category,
+        transactionDate: transactionDate,
       );
 
-      // Önce eski işlemi geri al (bakiyeden)
-      await database.updateCardBalance(cardId, previousAmount, !previousIsIncome // Tersini yap: gelir ise gider, gider ise gelir olarak işle
-          );
+      await database.updateTransaction(transaction);
 
-      // Sonra yeni işlemi uygula
+      // Kart bakiyesini yeni işleme göre güncelle
       await database.updateCardBalance(cardId, amount, isIncome);
-
-      // İşlemi veritabanında güncelle
-      await (database.update(database.transactions)..where((t) => t.id.equals(id))).write(updatedTransactionCompanion);
 
       await loadTransactions(cardId);
     } catch (e) {
@@ -92,13 +98,21 @@ class TransactionCubit extends Cubit<TransactionState> {
     }
   }
 
-  Future<void> deleteTransaction({required int id, required int cardId, required double amount, required bool isIncome}) async {
+  Future<void> deleteTransaction({
+    required int id,
+    required int cardId,
+    required double amount,
+    required bool isIncome,
+  }) async {
     try {
       emit(TransactionLoading());
 
-      // İşlemi silmeden önce bakiyeyi düzelt
-      await database.updateCardBalance(cardId, amount, !isIncome // Tersini yap: gelir ise gider, gider ise gelir olarak işle
-          );
+      // İşlem silindiğinde bakiyeyi güncelle (tersine işlem yap)
+      if (isIncome) {
+        await database.updateCardBalance(cardId, amount, false);
+      } else {
+        await database.updateCardBalance(cardId, amount, true);
+      }
 
       await database.deleteTransaction(id);
       await loadTransactions(cardId);

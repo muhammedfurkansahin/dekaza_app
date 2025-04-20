@@ -5,6 +5,10 @@ import 'package:dekaza_app/view/widget/card_carousel_widget.dart';
 import 'package:dekaza_app/view/widget/budget_chart_widget.dart';
 import 'package:dekaza_app/controller/database/card_database.dart' as db;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:dekaza_app/view/pages/category_analysis_page.dart';
+import 'package:dekaza_app/view/widget/income_category_chart.dart';
+import 'package:dekaza_app/view/widget/expense_category_chart.dart';
+import 'package:dekaza_app/view/widget/recent_transactions_widget.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -100,6 +104,18 @@ class _HomePageState extends State<HomePage> {
 
                 const SizedBox(height: 20),
 
+                // Son İşlemler Widget'ı
+                _isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : RecentTransactionsWidget(
+                        transactions: _transactions,
+                        cards: _cards,
+                        incomeColor: Colors.green.shade600,
+                        expenseColor: Colors.red.shade600,
+                      ),
+
+                const SizedBox(height: 20),
+
                 // Bütçe Grafiği
                 _isLoading
                     ? const Center(child: CircularProgressIndicator())
@@ -109,6 +125,73 @@ class _HomePageState extends State<HomePage> {
                         height: 350,
                         incomeColor: Colors.green.shade600,
                         expenseColor: Colors.red.shade600,
+                      ),
+
+                const SizedBox(height: 30),
+
+                // Kategori Grafikleri Başlık
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: Text(
+                    'Kategori Analizi',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey[800],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                // Gelir Kategori Grafiği
+                _isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 8.0),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.grey.withOpacity(0.3),
+                              spreadRadius: 1,
+                              blurRadius: 5,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: IncomeCategoryChart(
+                          transactions: _transactions,
+                          title: 'Gelir Kategorileri',
+                          height: 300,
+                        ),
+                      ),
+
+                const SizedBox(height: 20),
+
+                // Gider Kategori Grafiği
+                _isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 8.0),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.grey.withOpacity(0.3),
+                              spreadRadius: 1,
+                              blurRadius: 5,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: ExpenseCategoryChart(
+                          transactions: _transactions,
+                          title: 'Gider Kategorileri',
+                          height: 300,
+                        ),
                       ),
 
                 const SizedBox(height: 30),
@@ -147,7 +230,25 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
 
-                const SizedBox(height: 30),
+                const SizedBox(height: 20),
+
+                // Kategori Analizi Butonu
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const CategoryAnalysisPage()),
+                    );
+                  },
+                  icon: const Icon(Icons.pie_chart, color: Colors.white),
+                  label: const Text('Kategori Analizi', style: TextStyle(color: Colors.white)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blue,
+                    padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15),
+                  ),
+                ),
+
+                const SizedBox(height: 100),
 
                 // Debug bilgisi
                 if (_cards.isEmpty && !_isLoading)

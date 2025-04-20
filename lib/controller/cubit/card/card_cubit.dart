@@ -47,7 +47,7 @@ class CardCubit extends Cubit<CardState> {
         cardColor: drift.Value(colorToInt(cardColor)),
       );
 
-      await database.insertCard(card);
+      await database.insertCardWithInitialBalance(card);
       await loadCards();
     } catch (e) {
       emit(CardError('Kart eklenirken hata oluştu: $e'));

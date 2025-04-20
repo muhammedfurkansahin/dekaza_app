@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:fl_chart/fl_chart.dart';
+import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:dekaza_app/controller/database/card_database.dart' as db;
 import 'package:intl/intl.dart';
 
@@ -37,6 +37,11 @@ class _BudgetChartWidgetState extends State<BudgetChartWidget> {
 
   @override
   Widget build(BuildContext context) {
+    // Ekran boyutlarını MediaQuery ile alalım
+    final screenSize = MediaQuery.of(context).size;
+    final isSmallScreen = screenSize.width < 600;
+    final isVerySmallScreen = screenSize.width < 350;
+
     // Filtrelenen işlemleri alalım
     final filteredTransactions = _getFilteredTransactions();
 
@@ -47,21 +52,23 @@ class _BudgetChartWidgetState extends State<BudgetChartWidget> {
 
     return Container(
       height: widget.height,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Başlık ve filtreleme butonları
-          LayoutBuilder(builder: (context, constraints) {
-            return constraints.maxWidth > 500
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        widget.title,
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                      Row(
+          isSmallScreen
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.title,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
                         children: [
                           _buildFilterChip(BudgetChartFilter.all, 'Tümü'),
                           const SizedBox(width: 8),
@@ -70,61 +77,55 @@ class _BudgetChartWidgetState extends State<BudgetChartWidget> {
                           _buildFilterChip(BudgetChartFilter.expense, 'Gider'),
                         ],
                       ),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.title,
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _buildFilterChip(BudgetChartFilter.all, 'Tümü'),
-                            const SizedBox(width: 8),
-                            _buildFilterChip(BudgetChartFilter.income, 'Gelir'),
-                            const SizedBox(width: 8),
-                            _buildFilterChip(BudgetChartFilter.expense, 'Gider'),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-          }),
+                    ),
+                  ],
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      widget.title,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    Row(
+                      children: [
+                        _buildFilterChip(BudgetChartFilter.all, 'Tümü'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(BudgetChartFilter.income, 'Gelir'),
+                        const SizedBox(width: 8),
+                        _buildFilterChip(BudgetChartFilter.expense, 'Gider'),
+                      ],
+                    ),
+                  ],
+                ),
 
           const SizedBox(height: 16),
 
           // Özet bilgiler
-          LayoutBuilder(builder: (context, constraints) {
-            return constraints.maxWidth > 350
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _buildSummaryItem('Gelir', totalIncome, widget.incomeColor),
-                      _buildSummaryItem('Gider', totalExpense, widget.expenseColor),
-                      _buildSummaryItem('Bakiye', balance, balance >= 0 ? widget.incomeColor : widget.expenseColor),
-                    ],
-                  )
-                : Column(
-                    children: [
-                      _buildSummaryItem('Gelir', totalIncome, widget.incomeColor),
-                      const SizedBox(height: 8),
-                      _buildSummaryItem('Gider', totalExpense, widget.expenseColor),
-                      const SizedBox(height: 8),
-                      _buildSummaryItem('Bakiye', balance, balance >= 0 ? widget.incomeColor : widget.expenseColor),
-                    ],
-                  );
-          }),
+          isVerySmallScreen
+              ? Column(
+                  children: [
+                    _buildSummaryItem('Gelir', totalIncome, widget.incomeColor),
+                    const SizedBox(height: 8),
+                    _buildSummaryItem('Gider', totalExpense, widget.expenseColor),
+                    const SizedBox(height: 8),
+                    _buildSummaryItem('Bakiye', balance, balance >= 0 ? widget.incomeColor : widget.expenseColor),
+                  ],
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildSummaryItem('Gelir', totalIncome, widget.incomeColor),
+                    _buildSummaryItem('Gider', totalExpense, widget.expenseColor),
+                    _buildSummaryItem('Bakiye', balance, balance >= 0 ? widget.incomeColor : widget.expenseColor),
+                  ],
+                ),
 
           const SizedBox(height: 20),
 
           // Grafik
           Expanded(
-            child: filteredTransactions.isEmpty ? const Center(child: Text('Gösterilecek veri bulunamadı')) : _buildChart(),
+            child: filteredTransactions.isEmpty ? const Center(child: Text('Gösterilecek veri bulunamadı')) : _buildChart(isSmallScreen),
           ),
         ],
       ),
@@ -133,21 +134,66 @@ class _BudgetChartWidgetState extends State<BudgetChartWidget> {
 
   Widget _buildFilterChip(BudgetChartFilter filter, String label) {
     final isSelected = _currentFilter == filter;
-    return FilterChip(
-      selected: isSelected,
-      label: Text(label),
-      backgroundColor: Colors.grey[200],
-      selectedColor: _getColorForFilter(filter).withOpacity(0.2),
-      labelStyle: TextStyle(
-        color: isSelected ? _getColorForFilter(filter) : Colors.black,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+    final color = _getColorForFilter(filter);
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 8.0),
+      child: Material(
+        color: isSelected ? color.withOpacity(0.005) : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: isSelected ? color : Colors.grey.shade300,
+            width: 1.5,
+          ),
+        ),
+        elevation: isSelected ? 2 : 0,
+        child: InkWell(
+          onTap: () {
+            setState(() {
+              _currentFilter = filter;
+            });
+          },
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isSelected)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Icon(
+                      _getIconForFilter(filter),
+                      size: 16,
+                      color: color,
+                    ),
+                  ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: isSelected ? color : Colors.grey.shade700,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      onSelected: (selected) {
-        setState(() {
-          _currentFilter = filter;
-        });
-      },
     );
+  }
+
+  IconData _getIconForFilter(BudgetChartFilter filter) {
+    switch (filter) {
+      case BudgetChartFilter.all:
+        return Icons.analytics_outlined;
+      case BudgetChartFilter.income:
+        return Icons.arrow_upward_rounded;
+      case BudgetChartFilter.expense:
+        return Icons.arrow_downward_rounded;
+    }
   }
 
   Color _getColorForFilter(BudgetChartFilter filter) {
@@ -177,18 +223,18 @@ class _BudgetChartWidgetState extends State<BudgetChartWidget> {
     );
   }
 
-  Widget _buildChart() {
+  Widget _buildChart(bool isSmallScreen) {
     switch (_currentFilter) {
       case BudgetChartFilter.all:
-        return _buildLineChart();
+        return _buildSfChart(isSmallScreen: isSmallScreen);
       case BudgetChartFilter.income:
-        return _buildLineChart(onlyIncome: true);
+        return _buildSfChart(isSmallScreen: isSmallScreen, onlyIncome: true);
       case BudgetChartFilter.expense:
-        return _buildLineChart(onlyExpense: true);
+        return _buildSfChart(isSmallScreen: isSmallScreen, onlyExpense: true);
     }
   }
 
-  Widget _buildLineChart({bool onlyIncome = false, bool onlyExpense = false}) {
+  Widget _buildSfChart({bool isSmallScreen = false, bool onlyIncome = false, bool onlyExpense = false}) {
     final filteredTransactions = _getFilteredTransactions();
 
     // İşlemler yoksa
@@ -203,137 +249,116 @@ class _BudgetChartWidgetState extends State<BudgetChartWidget> {
     final displayCount = filteredTransactions.length > 10 ? 10 : filteredTransactions.length;
     final displayTransactions = filteredTransactions.length > displayCount ? filteredTransactions.sublist(filteredTransactions.length - displayCount) : filteredTransactions;
 
-    // Gelir ve gider noktaları için ayrı listeler
-    final List<FlSpot> incomeSpots = [];
-    final List<FlSpot> expenseSpots = [];
+    // Gelir ve gider noktaları için veri hazırlayalım
+    final List<TransactionData> incomeData = [];
+    final List<TransactionData> expenseData = [];
 
-    // İşlemleri grafik noktalarına dönüştürelim
-    for (int i = 0; i < displayTransactions.length; i++) {
-      final transaction = displayTransactions[i];
-      final spot = FlSpot(i.toDouble(), transaction.amount);
+    for (final transaction in displayTransactions) {
+      final data = TransactionData(
+        transaction.transactionDate,
+        transaction.amount,
+        transaction.description,
+      );
 
       if (transaction.isIncome) {
-        incomeSpots.add(spot);
+        incomeData.add(data);
       } else {
-        expenseSpots.add(spot);
+        expenseData.add(data);
       }
     }
 
-    // Grafik y-ekseni için maksimum değer
-    final maxY = _getMaxAmount(displayTransactions) * 1.2;
-
-    return LineChart(
-      LineChartData(
-        gridData: FlGridData(
-          show: true,
-          drawVerticalLine: true,
-          horizontalInterval: maxY / 5,
-          getDrawingHorizontalLine: (value) {
-            return FlLine(
-              color: Colors.grey.withOpacity(0.3),
-              strokeWidth: 1,
-            );
-          },
-          getDrawingVerticalLine: (value) {
-            return FlLine(
-              color: Colors.grey.withOpacity(0.3),
-              strokeWidth: 1,
-            );
-          },
-        ),
-        titlesData: FlTitlesData(
-          show: true,
-          rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 30,
-              interval: 1,
-              getTitlesWidget: (value, meta) {
-                if (value.toInt() >= 0 && value.toInt() < displayTransactions.length) {
-                  final transaction = displayTransactions[value.toInt()];
-                  final date = DateFormat('dd/MM').format(transaction.transactionDate);
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8.0),
-                    child: Text(
-                      date,
-                      style: const TextStyle(fontSize: 10),
-                    ),
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              interval: maxY / 5,
-              getTitlesWidget: (value, meta) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: Text(
-                    '₺${value.toInt()}',
-                    style: const TextStyle(fontSize: 10),
-                  ),
-                );
-              },
-              reservedSize: 40,
-            ),
-          ),
-        ),
-        borderData: FlBorderData(show: true, border: Border.all(color: Colors.grey.withOpacity(0.5))),
-        minX: 0,
-        maxX: (displayTransactions.length - 1).toDouble(),
-        minY: 0,
-        maxY: maxY,
-        lineTouchData: LineTouchData(
-          enabled: true,
-          touchTooltipData: LineTouchTooltipData(
-            getTooltipItems: (touchedSpots) {
-              return touchedSpots.map((touchedSpot) {
-                final transaction = displayTransactions[touchedSpot.x.toInt()];
-                final color = transaction.isIncome ? widget.incomeColor : widget.expenseColor;
-                return LineTooltipItem(
-                  '${transaction.description}\n${currencyFormat.format(touchedSpot.y)}',
-                  TextStyle(color: color, fontWeight: FontWeight.bold),
-                );
-              }).toList();
-            },
-          ),
-        ),
-        lineBarsData: [
-          // Gelir çizgisi
-          if (incomeSpots.isNotEmpty && !onlyExpense)
-            LineChartBarData(
-              spots: incomeSpots,
-              isCurved: true,
-              color: widget.incomeColor,
-              barWidth: 3,
-              isStrokeCapRound: true,
-              dotData: FlDotData(show: true),
-              belowBarData: BarAreaData(
-                show: true,
-                color: widget.incomeColor.withOpacity(0.2),
-              ),
-            ),
-          // Gider çizgisi
-          if (expenseSpots.isNotEmpty && !onlyIncome)
-            LineChartBarData(
-              spots: expenseSpots,
-              isCurved: true,
-              color: widget.expenseColor,
-              barWidth: 3,
-              isStrokeCapRound: true,
-              dotData: FlDotData(show: true),
-              belowBarData: BarAreaData(
-                show: true,
-                color: widget.expenseColor.withOpacity(0.2),
-              ),
-            ),
-        ],
+    return SfCartesianChart(
+      margin: EdgeInsets.all(isSmallScreen ? 8 : 15),
+      primaryXAxis: DateTimeAxis(
+        dateFormat: DateFormat('dd/MM'),
+        intervalType: DateTimeIntervalType.days,
+        majorGridLines: const MajorGridLines(width: 0),
+        labelStyle: TextStyle(fontSize: isSmallScreen ? 8 : 10),
       ),
+      primaryYAxis: NumericAxis(
+        numberFormat: NumberFormat.currency(locale: 'tr_TR', symbol: '₺', decimalDigits: 0),
+        majorGridLines: const MajorGridLines(width: 0.5, color: Colors.grey),
+        labelStyle: TextStyle(fontSize: isSmallScreen ? 8 : 10),
+      ),
+      tooltipBehavior: TooltipBehavior(
+        enable: true,
+        format: 'point.description \npoint.y',
+        builder: (data, point, series, pointIndex, seriesIndex) {
+          final TransactionData transactionData = data;
+          final color = seriesIndex == 0 ? widget.incomeColor : widget.expenseColor;
+          return Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(5),
+              boxShadow: [BoxShadow(color: Colors.grey.withOpacity(0.3), blurRadius: 2)],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(transactionData.description, style: TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  currencyFormat.format(transactionData.amount),
+                  style: TextStyle(color: color, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  DateFormat('dd/MM/yyyy').format(transactionData.date),
+                  style: TextStyle(fontSize: 10, color: Colors.grey[700]),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+      legend: Legend(
+        isVisible: true,
+        position: isSmallScreen ? LegendPosition.bottom : LegendPosition.top,
+        overflowMode: LegendItemOverflowMode.wrap,
+        textStyle: TextStyle(fontSize: isSmallScreen ? 10 : 12),
+      ),
+      series: <CartesianSeries>[
+        // Gelir serisi
+        if (incomeData.isNotEmpty && !onlyExpense)
+          SplineAreaSeries<TransactionData, DateTime>(
+            name: 'Gelir',
+            dataSource: incomeData,
+            xValueMapper: (TransactionData data, _) => data.date,
+            yValueMapper: (TransactionData data, _) => data.amount,
+            color: widget.incomeColor.withOpacity(0.7),
+            borderColor: widget.incomeColor,
+            borderWidth: 2,
+            markerSettings: MarkerSettings(
+              isVisible: true,
+              color: widget.incomeColor,
+              borderColor: Colors.white,
+              borderWidth: 2,
+              shape: DataMarkerType.circle,
+              height: isSmallScreen ? 6 : 8,
+              width: isSmallScreen ? 6 : 8,
+            ),
+          ),
+        // Gider serisi
+        if (expenseData.isNotEmpty && !onlyIncome)
+          SplineAreaSeries<TransactionData, DateTime>(
+            name: 'Gider',
+            dataSource: expenseData,
+            xValueMapper: (TransactionData data, _) => data.date,
+            yValueMapper: (TransactionData data, _) => data.amount,
+            color: widget.expenseColor.withOpacity(0.7),
+            borderColor: widget.expenseColor,
+            borderWidth: 2,
+            markerSettings: MarkerSettings(
+              isVisible: true,
+              color: widget.expenseColor,
+              borderColor: Colors.white,
+              borderWidth: 2,
+              shape: DataMarkerType.circle,
+              height: isSmallScreen ? 6 : 8,
+              width: isSmallScreen ? 6 : 8,
+            ),
+          ),
+      ],
     );
   }
 
@@ -359,9 +384,13 @@ class _BudgetChartWidgetState extends State<BudgetChartWidget> {
         return result;
     }
   }
+}
 
-  double _getMaxAmount(List<db.Transaction> transactions) {
-    if (transactions.isEmpty) return 100; // Varsayılan değer
-    return transactions.map((t) => t.amount).reduce((a, b) => a > b ? a : b);
-  }
+// Grafik için veri modeli
+class TransactionData {
+  final DateTime date;
+  final double amount;
+  final String description;
+
+  TransactionData(this.date, this.amount, this.description);
 }

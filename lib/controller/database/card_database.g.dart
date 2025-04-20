@@ -487,6 +487,14 @@ class $TransactionsTable extends Transactions
       defaultConstraints:
           GeneratedColumn.constraintIsAlways('CHECK ("is_income" IN (0, 1))'),
       defaultValue: const Constant(false));
+  static const VerificationMeta _categoryMeta =
+      const VerificationMeta('category');
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+      'category', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('genel'));
   static const VerificationMeta _transactionDateMeta =
       const VerificationMeta('transactionDate');
   @override
@@ -497,7 +505,7 @@ class $TransactionsTable extends Transactions
           defaultValue: currentDateAndTime);
   @override
   List<GeneratedColumn> get $columns =>
-      [id, cardId, amount, description, isIncome, transactionDate];
+      [id, cardId, amount, description, isIncome, category, transactionDate];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -535,6 +543,10 @@ class $TransactionsTable extends Transactions
       context.handle(_isIncomeMeta,
           isIncome.isAcceptableOrUnknown(data['is_income']!, _isIncomeMeta));
     }
+    if (data.containsKey('category')) {
+      context.handle(_categoryMeta,
+          category.isAcceptableOrUnknown(data['category']!, _categoryMeta));
+    }
     if (data.containsKey('transaction_date')) {
       context.handle(
           _transactionDateMeta,
@@ -560,6 +572,8 @@ class $TransactionsTable extends Transactions
           .read(DriftSqlType.string, data['${effectivePrefix}description'])!,
       isIncome: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}is_income'])!,
+      category: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}category'])!,
       transactionDate: attachedDatabase.typeMapping.read(
           DriftSqlType.dateTime, data['${effectivePrefix}transaction_date'])!,
     );
@@ -577,6 +591,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   final double amount;
   final String description;
   final bool isIncome;
+  final String category;
   final DateTime transactionDate;
   const Transaction(
       {required this.id,
@@ -584,6 +599,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       required this.amount,
       required this.description,
       required this.isIncome,
+      required this.category,
       required this.transactionDate});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -593,6 +609,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     map['amount'] = Variable<double>(amount);
     map['description'] = Variable<String>(description);
     map['is_income'] = Variable<bool>(isIncome);
+    map['category'] = Variable<String>(category);
     map['transaction_date'] = Variable<DateTime>(transactionDate);
     return map;
   }
@@ -604,6 +621,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       amount: Value(amount),
       description: Value(description),
       isIncome: Value(isIncome),
+      category: Value(category),
       transactionDate: Value(transactionDate),
     );
   }
@@ -617,6 +635,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       amount: serializer.fromJson<double>(json['amount']),
       description: serializer.fromJson<String>(json['description']),
       isIncome: serializer.fromJson<bool>(json['isIncome']),
+      category: serializer.fromJson<String>(json['category']),
       transactionDate: serializer.fromJson<DateTime>(json['transactionDate']),
     );
   }
@@ -629,6 +648,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'amount': serializer.toJson<double>(amount),
       'description': serializer.toJson<String>(description),
       'isIncome': serializer.toJson<bool>(isIncome),
+      'category': serializer.toJson<String>(category),
       'transactionDate': serializer.toJson<DateTime>(transactionDate),
     };
   }
@@ -639,6 +659,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           double? amount,
           String? description,
           bool? isIncome,
+          String? category,
           DateTime? transactionDate}) =>
       Transaction(
         id: id ?? this.id,
@@ -646,6 +667,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
         amount: amount ?? this.amount,
         description: description ?? this.description,
         isIncome: isIncome ?? this.isIncome,
+        category: category ?? this.category,
         transactionDate: transactionDate ?? this.transactionDate,
       );
   @override
@@ -656,14 +678,15 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('amount: $amount, ')
           ..write('description: $description, ')
           ..write('isIncome: $isIncome, ')
+          ..write('category: $category, ')
           ..write('transactionDate: $transactionDate')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, cardId, amount, description, isIncome, transactionDate);
+  int get hashCode => Object.hash(
+      id, cardId, amount, description, isIncome, category, transactionDate);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -673,6 +696,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.amount == this.amount &&
           other.description == this.description &&
           other.isIncome == this.isIncome &&
+          other.category == this.category &&
           other.transactionDate == this.transactionDate);
 }
 
@@ -682,6 +706,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<double> amount;
   final Value<String> description;
   final Value<bool> isIncome;
+  final Value<String> category;
   final Value<DateTime> transactionDate;
   const TransactionsCompanion({
     this.id = const Value.absent(),
@@ -689,6 +714,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.amount = const Value.absent(),
     this.description = const Value.absent(),
     this.isIncome = const Value.absent(),
+    this.category = const Value.absent(),
     this.transactionDate = const Value.absent(),
   });
   TransactionsCompanion.insert({
@@ -697,6 +723,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     required double amount,
     required String description,
     this.isIncome = const Value.absent(),
+    this.category = const Value.absent(),
     this.transactionDate = const Value.absent(),
   })  : cardId = Value(cardId),
         amount = Value(amount),
@@ -707,6 +734,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<double>? amount,
     Expression<String>? description,
     Expression<bool>? isIncome,
+    Expression<String>? category,
     Expression<DateTime>? transactionDate,
   }) {
     return RawValuesInsertable({
@@ -715,6 +743,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (amount != null) 'amount': amount,
       if (description != null) 'description': description,
       if (isIncome != null) 'is_income': isIncome,
+      if (category != null) 'category': category,
       if (transactionDate != null) 'transaction_date': transactionDate,
     });
   }
@@ -725,6 +754,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       Value<double>? amount,
       Value<String>? description,
       Value<bool>? isIncome,
+      Value<String>? category,
       Value<DateTime>? transactionDate}) {
     return TransactionsCompanion(
       id: id ?? this.id,
@@ -732,6 +762,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       amount: amount ?? this.amount,
       description: description ?? this.description,
       isIncome: isIncome ?? this.isIncome,
+      category: category ?? this.category,
       transactionDate: transactionDate ?? this.transactionDate,
     );
   }
@@ -754,6 +785,9 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (isIncome.present) {
       map['is_income'] = Variable<bool>(isIncome.value);
     }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
     if (transactionDate.present) {
       map['transaction_date'] = Variable<DateTime>(transactionDate.value);
     }
@@ -768,6 +802,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('amount: $amount, ')
           ..write('description: $description, ')
           ..write('isIncome: $isIncome, ')
+          ..write('category: $category, ')
           ..write('transactionDate: $transactionDate')
           ..write(')'))
         .toString();
