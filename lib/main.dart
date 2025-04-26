@@ -3,8 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dekaza_app/view/main_page.dart';
 import 'package:dekaza_app/controller/database/database_provider.dart';
 import 'package:dekaza_app/controller/cubit/card/card_cubit.dart';
-import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:responsive_sizer/responsive_sizer.dart';
 
