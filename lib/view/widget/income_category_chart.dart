@@ -10,12 +10,12 @@ class IncomeCategoryChart extends StatefulWidget {
   final double height;
 
   const IncomeCategoryChart({
-    Key? key,
+    super.key,
     required this.transactions,
     this.title = 'Gelir Kategorileri',
     this.cardId,
     this.height = 300,
-  }) : super(key: key);
+  });
 
   @override
   State<IncomeCategoryChart> createState() => _IncomeCategoryChartState();

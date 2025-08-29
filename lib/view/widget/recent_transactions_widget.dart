@@ -10,13 +10,13 @@ class RecentTransactionsWidget extends StatefulWidget {
   final Color expenseColor;
 
   const RecentTransactionsWidget({
-    Key? key,
+    super.key,
     required this.transactions,
     required this.cards,
     this.height = 300,
     this.incomeColor = Colors.green,
     this.expenseColor = Colors.red,
-  }) : super(key: key);
+  });
 
   @override
   State<RecentTransactionsWidget> createState() => _RecentTransactionsWidgetState();
