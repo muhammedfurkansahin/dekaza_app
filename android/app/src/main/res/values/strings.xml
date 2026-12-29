@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Hızlı gelir gider</string>
+    <string name="widget_description">Uygulamayı açmadan gelir ve gider ekle.</string>
+    <string name="expense">− Gider</string>
+    <string name="income">+ Gelir</string>
+    <string name="undo">Son kaydı geri al</string>
+    <string name="open">Ayrıntılı ekle</string>
+</resources>

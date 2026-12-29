@@ -1,80 +1,36 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
+
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:flutter/material.dart' hide Table;
+
+import '../categories.dart';
+import '../schedule.dart';
 
 part 'card_database.g.dart';
 
-// Kategori enumu
-enum TransactionCategory { genel, gida, saglik, ulasim, alisveris, fatura, egitim, eglence, diger }
-
-// Kategori adlarını Türkçe olarak almak için yardımcı fonksiyon
-String getCategoryName(TransactionCategory category) {
-  switch (category) {
-    case TransactionCategory.genel:
-      return 'Genel';
-    case TransactionCategory.gida:
-      return 'Gıda';
-    case TransactionCategory.saglik:
-      return 'Sağlık';
-    case TransactionCategory.ulasim:
-      return 'Ulaşım';
-    case TransactionCategory.alisveris:
-      return 'Alışveriş';
-    case TransactionCategory.fatura:
-      return 'Fatura';
-    case TransactionCategory.egitim:
-      return 'Eğitim';
-    case TransactionCategory.eglence:
-      return 'Eğlence';
-    case TransactionCategory.diger:
-      return 'Diğer';
-  }
-}
-
-// Kategori enumu için veritabanı konvertörü
-class CategoryConverter extends TypeConverter<TransactionCategory, String> {
-  const CategoryConverter();
-
-  @override
-  TransactionCategory fromSql(String fromDb) {
-    return TransactionCategory.values.firstWhere(
-      (e) => e.toString() == 'TransactionCategory.$fromDb',
-      orElse: () => TransactionCategory.genel,
-    );
-  }
-
-  @override
-  String toSql(TransactionCategory value) {
-    return value.toString().split('.').last;
-  }
-}
-
-// Renk veritabanında saklamak için yardımcı fonksiyonlar
-int colorToInt(Color color) {
-  return color.value;
-}
-
-Color intToColor(int value) {
-  return Color(value);
-}
-
-// Tablo tanımlamaları
+@DataClassName('Account')
 class Cards extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get cardName => text()();
+
+  /// Yeni kartlarda yalnızca son 4 hane tutulur.
   TextColumn get cardNumber => text()();
   TextColumn get expiryDate => text()();
+
+  /// Eski sürümden kalan sütun. Artık CVV sorulmuyor ve yazılmıyor.
   TextColumn get cvv => text()();
   TextColumn get iban => text().nullable()();
   RealColumn get balance => real().withDefault(const Constant(0.0))();
-  IntColumn get cardColor => integer().withDefault(Constant(Colors.red.value))(); // Varsayılan kırmızı
+  IntColumn get cardColor => integer().withDefault(const Constant(0xFFF44336))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// 'kart', 'banka' ya da 'nakit'
+  TextColumn get kind => text().withDefault(const Constant('kart'))();
 }
 
+@DataClassName('Entry')
 class Transactions extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get cardId => integer().references(Cards, #id)();
@@ -83,199 +39,300 @@ class Transactions extends Table {
   BoolColumn get isIncome => boolean().withDefault(const Constant(false))();
   TextColumn get category => text().withDefault(const Constant('genel'))();
   DateTimeColumn get transactionDate => dateTime().withDefault(currentDateAndTime)();
+
+  /// Widget veya abonelikten gelen kaydın iki kez işlenmesini önler.
+  TextColumn get externalId => text().nullable()();
+  IntColumn get subscriptionId => integer().nullable()();
 }
 
-@DriftDatabase(tables: [Cards, Transactions])
-class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
+@DataClassName('Subscription')
+class Subscriptions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  RealColumn get amount => real()();
+  IntColumn get cardId => integer().references(Cards, #id)();
+  TextColumn get category => text().withDefault(const Constant('abonelik'))();
+  TextColumn get period => text().withDefault(const Constant('aylik'))();
+  DateTimeColumn get nextDate => dateTime()();
+  IntColumn get anchorDay => integer()();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+}
+
+@DataClassName('Budget')
+class Budgets extends Table {
+  /// Kategori kimliği ya da toplam bütçe için [totalBudgetId].
+  TextColumn get category => text()();
+  RealColumn get monthlyLimit => real()();
 
   @override
-  int get schemaVersion => 3;
+  Set<Column> get primaryKey => {category};
+}
+
+const totalBudgetId = 'toplam';
+
+@DriftDatabase(tables: [Cards, Transactions, Subscriptions, Budgets])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
+
+  @override
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (Migrator m) => m.createAll(),
-        onUpgrade: (Migrator m, int from, int to) async {
-          // Veritabanını tamamen yeniden oluştur
-          await m.deleteTable('cards');
-          await m.deleteTable('transactions');
-          await m.createAll();
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          if (from < 3) {
+            // v1/v2 şemaları v3 ile uyumsuzdu; o sürümler zaten sıfırlanıyordu.
+            await m.deleteTable('transactions');
+            await m.deleteTable('cards');
+            await m.createAll();
+            return;
+          }
+          if (from < 4) {
+            await m.addColumn(cards, cards.kind);
+            await m.addColumn(transactions, transactions.externalId);
+            await m.addColumn(transactions, transactions.subscriptionId);
+            await m.createTable(subscriptions);
+            await m.createTable(budgets);
+            // Başlangıç bakiyeleri gelir grafiklerini şişirmesin.
+            await customStatement(
+              "UPDATE transactions SET category = '$balanceCategoryId' "
+              "WHERE description = 'Başlangıç Bakiyesi' AND category = 'genel' AND is_income = 1",
+            );
+          }
         },
       );
 
-  // Card işlemleri
-  Future<List<Card>> getAllCards() async {
-    try {
-      return await select(cards).get();
-    } catch (e) {
-      debugPrint('Kartlar alınırken hata: $e');
-      return [];
-    }
-  }
+  Stream<List<Account>> watchAccounts() => (select(cards)..orderBy([(t) => OrderingTerm(expression: t.id)])).watch();
 
-  Stream<List<Card>> watchAllCards() {
-    try {
-      return select(cards).watch();
-    } catch (e) {
-      debugPrint('Kartlar izlenirken hata: $e');
-      return Stream.value([]);
-    }
-  }
+  Stream<List<Entry>> watchEntries() => (select(transactions)
+        ..orderBy([
+          (t) => OrderingTerm.desc(t.transactionDate),
+          (t) => OrderingTerm.desc(t.id),
+        ]))
+      .watch();
 
-  Future<Card> getCardById(int id) async {
-    try {
-      return await (select(cards)..where((tbl) => tbl.id.equals(id))).getSingle();
-    } catch (e) {
-      debugPrint('Kart alınırken hata: $e');
-      throw Exception('Kart bulunamadı: $e');
-    }
-  }
+  Stream<List<Subscription>> watchSubscriptions() =>
+      (select(subscriptions)..orderBy([(t) => OrderingTerm(expression: t.nextDate)])).watch();
 
-  Future<int> insertCard(CardsCompanion card) async {
-    try {
-      return await into(cards).insert(card);
-    } catch (e) {
-      debugPrint('Kart eklenirken hata: $e');
-      throw Exception('Kart eklenirken hata oluştu: $e');
-    }
-  }
+  Stream<List<Budget>> watchBudgets() => select(budgets).watch();
 
-  // Kart ekleyip başlangıç bakiyesi için işlem oluşturan fonksiyon
-  Future<int> insertCardWithInitialBalance(CardsCompanion card) async {
-    try {
-      return await transaction(() async {
-        // Önce kartı ekle
-        final cardId = await into(cards).insert(card);
-
-        // Eğer başlangıç bakiyesi 0'dan büyükse, bir gelir işlemi ekle
-        final initialBalance = card.balance.value;
-        if (initialBalance > 0) {
-          final transaction = TransactionsCompanion(
-            cardId: Value(cardId),
-            amount: Value(initialBalance),
-            description: const Value('Başlangıç Bakiyesi'),
-            isIncome: const Value(true),
-            category: const Value('genel'), // Başlangıç bakiyesi için genel kategorisi kullan
-            transactionDate: Value(DateTime.now()),
-          );
-
-          await into(transactions).insert(transaction);
+  /// Uygulama ilk açıldığında ve widget'tan kayıt geldiğinde en az bir hesap olmalı.
+  Future<void> ensureAccount() => transaction(() async {
+        final any = await (select(cards)..limit(1)).getSingleOrNull();
+        if (any == null) {
+          await into(cards).insert(CardsCompanion.insert(
+            cardName: 'Nakit',
+            cardNumber: '',
+            expiryDate: '',
+            cvv: '',
+            kind: const Value('nakit'),
+            cardColor: const Value(0xFF6B2135),
+          ));
         }
-
-        return cardId;
       });
-    } catch (e) {
-      debugPrint('Kart ve bakiye eklenirken hata: $e');
-      throw Exception('Kart ve bakiye eklenirken hata oluştu: $e');
-    }
-  }
 
-  Future<bool> updateCard(Card card) async {
-    try {
-      return await update(cards).replace(card);
-    } catch (e) {
-      debugPrint('Kart güncellenirken hata: $e');
-      return false;
-    }
-  }
+  Future<void> _shiftBalance(int cardId, double delta) => customUpdate(
+        'UPDATE cards SET balance = balance + ? WHERE id = ?',
+        variables: [Variable(delta), Variable(cardId)],
+        updates: {cards},
+      );
 
-  Future<int> deleteCard(int id) async {
-    try {
-      return await (delete(cards)..where((tbl) => tbl.id.equals(id))).go();
-    } catch (e) {
-      debugPrint('Kart silinirken hata: $e');
-      return 0;
-    }
-  }
+  static double _signed(double amount, bool income) => income ? amount : -amount;
 
-  // Transaction işlemleri
-  Future<List<Transaction>> getTransactionsForCard(int cardId) async {
-    try {
-      return await (select(transactions)..where((tbl) => tbl.cardId.equals(cardId))).get();
-    } catch (e) {
-      debugPrint('İşlemler alınırken hata: $e');
-      return [];
-    }
-  }
-
-  Stream<List<Transaction>> watchTransactionsForCard(int cardId) {
-    try {
-      return (select(transactions)..where((tbl) => tbl.cardId.equals(cardId))).watch();
-    } catch (e) {
-      debugPrint('İşlemler izlenirken hata: $e');
-      return Stream.value([]);
-    }
-  }
-
-  Future<int> insertTransaction(TransactionsCompanion transaction) async {
-    try {
-      return await into(transactions).insert(transaction);
-    } catch (e) {
-      debugPrint('İşlem eklenirken hata: $e');
-      throw Exception('İşlem eklenirken hata oluştu: $e');
-    }
-  }
-
-  Future<bool> updateTransaction(Transaction transaction) async {
-    try {
-      return await update(transactions).replace(transaction);
-    } catch (e) {
-      debugPrint('İşlem güncellenirken hata: $e');
-      return false;
-    }
-  }
-
-  Future<int> deleteTransaction(int id) async {
-    try {
-      return await (delete(transactions)..where((tbl) => tbl.id.equals(id))).go();
-    } catch (e) {
-      debugPrint('İşlem silinirken hata: $e');
-      return 0;
-    }
-  }
-
-  // Kart bakiyesini güncelle
-  Future<void> updateCardBalance(int cardId, double amount, bool isIncome) async {
-    try {
-      await transaction(() async {
-        final card = await getCardById(cardId);
-        double newBalance = card.balance;
-
-        if (isIncome) {
-          newBalance += amount;
+  /// Kaydı ekler (veya [id] verilirse günceller) ve ilgili bakiyeleri düzeltir.
+  /// [externalId] daha önce işlendiyse hiçbir şey yapmaz.
+  Future<void> saveEntry({
+    int? id,
+    required int cardId,
+    required double amount,
+    required String description,
+    required bool isIncome,
+    required String category,
+    required DateTime date,
+    String? externalId,
+    int? subscriptionId,
+  }) =>
+      transaction(() async {
+        if (externalId != null) {
+          final seen = await (select(transactions)
+                ..where((t) => t.externalId.equals(externalId))
+                ..limit(1))
+              .getSingleOrNull();
+          if (seen != null) return;
+        }
+        final row = TransactionsCompanion(
+          cardId: Value(cardId),
+          amount: Value(amount),
+          description: Value(description),
+          isIncome: Value(isIncome),
+          category: Value(category),
+          transactionDate: Value(date),
+        );
+        if (id == null) {
+          await into(transactions).insert(row.copyWith(
+            externalId: Value(externalId),
+            subscriptionId: Value(subscriptionId),
+          ));
         } else {
-          newBalance -= amount;
+          final old = await (select(transactions)..where((t) => t.id.equals(id))).getSingle();
+          await _shiftBalance(old.cardId, -_signed(old.amount, old.isIncome));
+          await (update(transactions)..where((t) => t.id.equals(id))).write(row);
         }
-
-        await updateCard(card.copyWith(balance: newBalance));
+        await _shiftBalance(cardId, _signed(amount, isIncome));
       });
-    } catch (e) {
-      debugPrint('Bakiye güncellenirken hata: $e');
+
+  Future<void> deleteEntry(int id) => transaction(() async {
+        final old = await (select(transactions)..where((t) => t.id.equals(id))).getSingleOrNull();
+        if (old == null) return;
+        await (delete(transactions)..where((t) => t.id.equals(id))).go();
+        await _shiftBalance(old.cardId, -_signed(old.amount, old.isIncome));
+      });
+
+  /// Silinen kaydı geri getirir.
+  Future<void> restoreEntry(Entry e) => transaction(() async {
+        await into(transactions).insert(e);
+        await _shiftBalance(e.cardId, _signed(e.amount, e.isIncome));
+      });
+
+  /// Hesabı kaydeder. Bakiye farkı, geçmişle tutarlı kalsın diye düzeltme kaydı olarak yazılır.
+  Future<void> saveAccount({
+    int? id,
+    required String name,
+    required String kind,
+    required String number,
+    required String expiry,
+    String? iban,
+    required int color,
+    required double balance,
+  }) =>
+      transaction(() async {
+        final row = CardsCompanion(
+          cardName: Value(name),
+          kind: Value(kind),
+          cardNumber: Value(number),
+          expiryDate: Value(expiry),
+          cvv: const Value(''),
+          iban: Value(iban),
+          cardColor: Value(color),
+        );
+        var accountId = id;
+        var current = 0.0;
+        if (accountId == null) {
+          accountId = await into(cards).insert(row);
+        } else {
+          current = (await (select(cards)..where((t) => t.id.equals(id!))).getSingle()).balance;
+          await (update(cards)..where((t) => t.id.equals(id!))).write(row);
+        }
+        final diff = balance - current;
+        if (diff.abs() >= 0.005) {
+          await saveEntry(
+            cardId: accountId,
+            amount: diff.abs(),
+            description: id == null ? 'Başlangıç bakiyesi' : 'Bakiye düzeltmesi',
+            isIncome: diff > 0,
+            category: balanceCategoryId,
+            date: DateTime.now(),
+          );
+        }
+      });
+
+  /// Hesabı, işlemlerini ve ona bağlı abonelikleri siler.
+  Future<void> deleteAccount(int id) => transaction(() async {
+        await (delete(subscriptions)..where((t) => t.cardId.equals(id))).go();
+        await (delete(transactions)..where((t) => t.cardId.equals(id))).go();
+        await (delete(cards)..where((t) => t.id.equals(id))).go();
+      });
+
+  Future<void> saveSubscription(SubscriptionsCompanion s) => into(subscriptions).insertOnConflictUpdate(s);
+
+  Future<void> deleteSubscription(int id) => (delete(subscriptions)..where((t) => t.id.equals(id))).go();
+
+  /// Günü gelen (ve uygulama kapalıyken kaçırılan) abonelik ödemelerini gider olarak işler.
+  Future<int> processDueSubscriptions(DateTime now) => transaction(() async {
+        final today = dayOf(now);
+        final due = await (select(subscriptions)
+              ..where((t) => t.active.equals(true) & t.nextDate.isSmallerOrEqualValue(today)))
+            .get();
+        var posted = 0;
+        for (final s in due) {
+          var date = dayOf(s.nextDate);
+          while (!date.isAfter(today)) {
+            await saveEntry(
+              cardId: s.cardId,
+              amount: s.amount,
+              description: s.name,
+              isIncome: false,
+              category: s.category,
+              date: date,
+              externalId: 'sub:${s.id}:${date.year}-${date.month}-${date.day}',
+              subscriptionId: s.id,
+            );
+            posted++;
+            date = nextOccurrence(date, Period.parse(s.period), s.anchorDay);
+          }
+          await (update(subscriptions)..where((t) => t.id.equals(s.id)))
+              .write(SubscriptionsCompanion(nextDate: Value(date)));
+        }
+        return posted;
+      });
+
+  Future<void> saveBudget(String category, double? limit) async {
+    if (limit == null || limit <= 0) {
+      await (delete(budgets)..where((t) => t.category.equals(category))).go();
+    } else {
+      await into(budgets).insertOnConflictUpdate(Budget(category: category, monthlyLimit: limit));
     }
+  }
+
+  static const _backupVersion = 1;
+
+  Future<Map<String, dynamic>> exportJson() => transaction(() async => {
+        'app': 'dekaza',
+        'version': _backupVersion,
+        'cards': [for (final r in await select(cards).get()) r.toJson()],
+        'transactions': [for (final r in await select(transactions).get()) r.toJson()],
+        'subscriptions': [for (final r in await select(subscriptions).get()) r.toJson()],
+        'budgets': [for (final r in await select(budgets).get()) r.toJson()],
+      });
+
+  /// Tüm verinin yerine yedeği koyar. Yedek bozuksa hiçbir şey değişmez.
+  Future<void> importJson(Map<String, dynamic> json) async {
+    if (json['app'] != 'dekaza' || json['version'] != _backupVersion) {
+      throw const FormatException('Bu dosya bir Dekaza yedeği değil.');
+    }
+    List<T> rows<T>(String key, T Function(Map<String, dynamic>) f) =>
+        [for (final r in json[key] as List) f((r as Map).cast<String, dynamic>())];
+    final a = rows('cards', Account.fromJson);
+    final t = rows('transactions', Entry.fromJson);
+    final s = rows('subscriptions', Subscription.fromJson);
+    final b = rows('budgets', Budget.fromJson);
+    await transaction(() async {
+      await _clear();
+      await batch((x) {
+        x.insertAll(cards, a);
+        x.insertAll(transactions, t);
+        x.insertAll(subscriptions, s);
+        x.insertAll(budgets, b);
+      });
+    });
+    await ensureAccount();
+  }
+
+  Future<void> _clear() async {
+    await delete(subscriptions).go();
+    await delete(transactions).go();
+    await delete(budgets).go();
+    await delete(cards).go();
+  }
+
+  Future<void> wipe() async {
+    await transaction(_clear);
+    await ensureAccount();
   }
 }
 
-LazyDatabase _openConnection() {
-  return LazyDatabase(() async {
-    try {
-      Directory directory;
-      try {
-        // Mobil cihazlarda
-        directory = await getApplicationDocumentsDirectory();
-      } catch (e) {
-        debugPrint('Belge dizini alınamadı: $e');
-        // Belge dizini alınamazsa geçici dizin kullan
-        directory = await getTemporaryDirectory();
-      }
-
-      final dbPath = p.join(directory.path, 'cards.sqlite');
-      debugPrint('Veritabanı yolu: $dbPath');
-
-      return NativeDatabase(File(dbPath));
-    } catch (e) {
-      debugPrint('Veritabanı bağlantısı açılamadı: $e');
-      // Son çare: In-memory veritabanı kullan
-      return NativeDatabase.memory();
-    }
-  });
-}
+LazyDatabase _openConnection() => LazyDatabase(() async {
+      final dir = await getApplicationDocumentsDirectory();
+      return NativeDatabase.createInBackground(File(p.join(dir.path, 'cards.sqlite')));
+    });
