@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
@@ -25,7 +26,14 @@ import java.util.UUID
 class QuickEntryWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { manager.updateAppWidget(it, render(context)) }
+        ids.forEach { id ->
+            val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            manager.updateAppWidget(id, render(context, compact = height in 1..139))
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        onUpdate(context, manager, intArrayOf(id))
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -55,7 +63,7 @@ class QuickEntryWidget : AppWidgetProvider() {
         onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, javaClass)))
     }
 
-    private fun render(context: Context): RemoteViews {
+    private fun render(context: Context, compact: Boolean): RemoteViews {
         val prefs = prefs(context)
         val queue = pending(prefs)
         val now = Calendar.getInstance()
@@ -90,6 +98,8 @@ class QuickEntryWidget : AppWidgetProvider() {
             else "${if (last.getBoolean("in")) "+" else "−"}${money(last.getLong("k"))} eklendi"
         )
         views.setTextViewText(R.id.value, money(value))
+        // Alçak widget'ta iki satır sığmaz; tutar kalır.
+        views.setViewVisibility(R.id.label, if (compact) View.GONE else View.VISIBLE)
 
         val selected = selected(prefs)
         val chips = intArrayOf(R.id.chip0, R.id.chip1, R.id.chip2, R.id.chip3)
